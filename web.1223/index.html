@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>聖誕鈴鐺倒數</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow: hidden;
+      color: #17382f;
+      font-family: "Microsoft JhengHei", sans-serif;
+      background: linear-gradient(135deg, #edf8f4, #bddbd1);
+    }
+    #snow { position: fixed; inset: 0; pointer-events: none; }
+    .main {
+      position: relative;
+      z-index: 2;
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 350px 680px;
+      justify-content: center;
+      align-items: center;
+      gap: 50px;
+      padding: 30px;
+    }
+    .title {
+      margin: 0 0 20px;
+      font-family: Georgia, serif;
+      font-size: 68px;
+      line-height: .9;
+    }
+    .title span { display: block; color: #b83c36; }
+    .card {
+      margin-bottom: 16px;
+      padding: 20px;
+      border: 1px solid #b4cec5;
+      background: rgba(255, 255, 255, .75);
+      box-shadow: 10px 10px 0 rgba(24, 79, 63, .08);
+    }
+    .card small { font-weight: bold; letter-spacing: 3px; }
+    #count { display: flex; justify-content: space-between; margin-top: 12px; }
+    #count div { width: 25%; text-align: center; border-right: 1px solid #d2dfda; }
+    #count div:last-child { border: 0; }
+    #count strong { display: block; font-family: Georgia, serif; font-size: 38px; }
+    #count span { font-size: 12px; }
+    .bottom { display: flex; gap: 10px; }
+    .score {
+      flex: 1;
+      padding: 12px 16px;
+      color: white;
+      background: #1d604d;
+    }
+    .score small { display: block; opacity: .7; font-size: 10px; }
+    #score { font-family: Georgia, serif; font-size: 30px; }
+    #reset {
+      width: 50px;
+      border: 1px solid #b4cec5;
+      background: white;
+      color: #17382f;
+      cursor: pointer;
+      font-size: 22px;
+    }
+    #game {
+      position: relative;
+      width: 680px;
+      height: 620px;
+      overflow: hidden;
+      border: 1px solid #b4cec5;
+      background: linear-gradient(rgba(255,255,255,.2), rgba(220,239,232,.8));
+      box-shadow: 12px 12px 0 rgba(24, 79, 63, .08);
+    }
+    .bell {
+      position: absolute;
+      width: 50px;
+      height: 50px;
+      border: 0;
+      background: none;
+      cursor: pointer;
+      font-size: 38px;
+      filter: drop-shadow(0 5px 4px rgba(23,56,47,.2));
+    }
+    .bell {
+      border: 0;
+      background: none;
+      color: white;
+      font-size: 42px;
+      line-height: 50px;
+      text-shadow:
+        0 0 2px currentColor,
+        0 3px 5px rgba(23,56,47,.35);
+    }
+    .gold { color: #efb62c; filter: drop-shadow(0 0 8px #f7d76a); }
+    .red { color: #c93636; filter: drop-shadow(0 0 8px #ef7777); }
+    .blue { color: #2874c7; filter: drop-shadow(0 0 8px #74b3ef); }
+    .bomb { color: #252525; filter: drop-shadow(0 0 6px #777); }
+    .guide {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      z-index: 3;
+      display: flex;
+      gap: 8px;
+    }
+    .guide span { padding: 7px 9px; background: white; font-size: 12px; }
+    @media (max-width: 900px) {
+      body { overflow: auto; }
+      .main { grid-template-columns: 1fr; gap: 18px; padding: 18px; }
+      .title { font-size: 48px; }
+      #game { width: 100%; height: 55vh; min-height: 380px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="snow"></canvas>
+  <main class="main">
+    <section>
+      <h1 class="title">聖誕鈴鐺 <span>倒數遊戲</span></h1>
+      <div class="card">
+        <small>距離聖誕節還有</small>
+        <div id="count">
+          <div><strong id="day">00</strong><span>天</span></div>
+          <div><strong id="hour">00</strong><span>時</span></div>
+          <div><strong id="minute">00</strong><span>分</span></div>
+          <div><strong id="second">00</strong><span>秒</span></div>
+        </div>
+      </div>
+      <div class="bottom">
+        <div class="score"><small>目前分數</small><strong id="score">0</strong></div>
+        <button id="reset" title="重新開始">↻</button>
+      </div>
+    </section>
+
+    <section id="game" aria-label="鈴鐺遊戲區">
+      <div class="guide">
+        <span style="color:#d4a72c">🔔 金色 +10</span>
+        <span style="color:#b83c36">🔔 紅色 +20</span>
+        <span style="color:#2874c7">🔔藍色 +30</span>
+        <span>💣 炸彈 -20</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const game = document.getElementById("game");
+    const scoreText = document.getElementById("score");
+    let score = 0;
+
+    function countdown() {
+      const now = new Date();
+      let christmas = new Date(now.getFullYear(), 11, 25);
+      if (now > christmas) christmas = new Date(now.getFullYear() + 1, 11, 25);
+      const time = christmas - now;
+      const day = Math.floor(time / 86400000);
+      const hour = Math.floor(time / 3600000) % 24;
+      const minute = Math.floor(time / 60000) % 60;
+      const second = Math.floor(time / 1000) % 60;
+      document.getElementById("day").textContent = String(day).padStart(2, "0");
+      document.getElementById("hour").textContent = String(hour).padStart(2, "0");
+      document.getElementById("minute").textContent = String(minute).padStart(2, "0");
+      document.getElementById("second").textContent = String(second).padStart(2, "0");
+    }
+    countdown();
+    setInterval(countdown, 1000);
+
+    function makeBell() {
+      const kinds = [
+        { icon: "🔔", point: 10, className: "gold" },
+        { icon: "🔔", point: 20, className: "red" },
+        { icon: "🔔", point: 30, className: "blue" },
+        { icon: "💣", point: -20, className: "bomb" }
+      ];
+      const type = kinds[Math.floor(Math.random() * kinds.length)];
+      const bell = document.createElement("button");
+      bell.className = "bell " + type.className;
+      bell.textContent = type.icon;
+      bell.setAttribute("aria-label", type.point > 0 ? "鈴鐺加" + type.point + "分" : "炸彈扣20分");
+      bell.style.left = Math.random() * (game.clientWidth - 55) + "px";
+      bell.style.top = "-55px";
+      game.appendChild(bell);
+
+      const start = performance.now();
+      const speed = 7000 + Math.random() * 3000;
+      function fall(now) {
+        const progress = (now - start) / speed;
+        bell.style.top = progress * (game.clientHeight + 60) - 55 + "px";
+        bell.style.transform = "rotate(" + progress * 360 + "deg)";
+        if (progress < 1 && bell.isConnected) requestAnimationFrame(fall);
+        else bell.remove();
+      }
+      requestAnimationFrame(fall);
+
+      bell.onmouseenter = bell.onclick = function () {
+        score = Math.max(0, score + type.point);
+        scoreText.textContent = score;
+        bell.remove();
+      };
+    }
+
+    setInterval(makeBell, 700);
+    document.getElementById("reset").onclick = function () {
+      score = 0;
+      scoreText.textContent = "0";
+      document.querySelectorAll(".bell").forEach(bell => bell.remove());
+    };
+
+    const canvas = document.getElementById("snow");
+    const ctx = canvas.getContext("2d");
+    let snow = [];
+    function resize() {
+      canvas.width = innerWidth;
+      canvas.height = innerHeight;
+      snow = [];
+      for (let i = 0; i < 100; i++) {
+        snow.push({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: Math.random() * 3 + 1, s: Math.random() + .4 });
+      }
+    }
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "rgba(255,255,255,.85)";
+      snow.forEach(function (flake) {
+        ctx.beginPath();
+        ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
+        ctx.fill();
+        flake.y += flake.s;
+        if (flake.y > canvas.height) {
+          flake.y = -5;
+          flake.x = Math.random() * canvas.width;
+        }
+      });
+      requestAnimationFrame(draw);
+    }
+    addEventListener("resize", resize);
+    resize();
+    draw();
+  </script>
+</body>
+</html>
